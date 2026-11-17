@@ -121,6 +121,7 @@ type
       function AddButton(ThemeButton: TThemeButton): integer; overload;
       function AddButton(X, Y, W, H: real; const TexName: IPath): integer; overload;
       function AddButton(X, Y, W, H, ColR, ColG, ColB, Int, DColR, DColG, DColB, DInt: real; const TexName: IPath; Typ: TTextureType; Reflection: boolean; ReflectionSpacing, DeSelectReflectionSpacing: real): integer; overload;
+      procedure AddButtons(Count: integer; X, Y, W, H: real; const TexName: IPath); //adds Count equal buttons at once
       procedure ClearButtons();
       procedure AddButtonText(AddX, AddY: real; const AddText: UTF8String); overload;
       procedure AddButtonText(AddX, AddY: real; ColR, ColG, ColB: real; const AddText: UTF8String); overload;
@@ -972,8 +973,61 @@ begin
   Self.AddInteraction(iButton, Result);
 end;
 
-procedure TMenu.ClearButtons();
+{ Adds Count equal buttons. Same result as calling AddButton(X, Y, W, H, TexName) Count times,
+  but the arrays are resized only once (important with thousands of song covers). }
+procedure TMenu.AddButtons(Count: integer; X, Y, W, H: real; const TexName: IPath);
+var
+  FirstButton, FirstInteraction, I: integer;
 begin
+  if Count <= 0 then
+    Exit;
+
+  FirstButton := Length(Self.Button);
+  FirstInteraction := Length(Self.Interactions);
+  SetLength(Self.Button, FirstButton + Count);
+  SetLength(Self.Interactions, FirstInteraction + Count);
+
+  for I := FirstButton to FirstButton + Count - 1 do
+  begin
+    Self.Button[I] := TButton.Create(Texture.LoadTexture(TexName, TEXTURE_TYPE_PLAIN));
+
+    Self.Button[I].X := X;
+    Self.Button[I].Y := Y;
+    Self.Button[I].W := W;
+    Self.Button[I].H := H;
+    Self.Button[I].SelectColR := 1;
+    Self.Button[I].SelectColG := 1;
+    Self.Button[I].SelectColB := 1;
+    Self.Button[I].DeselectColR := 1;
+    Self.Button[I].DeselectColG := 1;
+    Self.Button[I].DeselectColB := 1;
+    Self.Button[I].SelectInt := 1;
+    Self.Button[I].DeselectInt := 0.5;
+    Self.Button[I].Texture.TexX1 := 0;
+    Self.Button[I].Texture.TexY1 := 0;
+    Self.Button[I].Texture.TexX2 := 1;
+    Self.Button[I].Texture.TexY2 := 1;
+    Self.Button[I].SetSelect(false);
+
+    Self.Button[I].Reflection := false;
+    Self.Button[I].Reflectionspacing := 15;
+    Self.Button[I].DeSelectReflectionspacing := 15;
+
+    Self.Button[I].Parent := 0;
+    Self.Interactions[FirstInteraction + I - FirstButton].Typ := iButton;
+    Self.Interactions[FirstInteraction + I - FirstButton].Num := I;
+  end;
+  Self.Interaction := 0;
+end;
+
+procedure TMenu.ClearButtons();
+var
+  I: integer;
+begin
+  // the buttons are owned by the menu (see TMenu.Destroy), so free them
+  // (cover textures must be unloaded by the caller before)
+  for I := 0 to High(Self.Button) do
+    Self.Button[I].Free();
   Setlength(Self.Button, 0);
   SetLength(Self.Interactions, 0);
   Self.SelInteraction := -1;

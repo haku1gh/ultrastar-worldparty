@@ -301,6 +301,18 @@ begin
       Log.LogInfo('Outdated song database found - adding column rating to "' + cUS_Songs + '"', 'TDataBaseSystem.Init');
       ScoreDB.ExecSQL('ALTER TABLE ' + cUS_Songs + ' ADD COLUMN [Rating] INTEGER NULL');
     end;
+
+    // Indexes for the score lookups (artist/title -> song id -> scores).
+    // Without them every lookup scans the complete table.
+    // Own try block: a failure here must not delete the database (see except below).
+    try
+      ScoreDB.ExecSQL('CREATE INDEX IF NOT EXISTS [idx_' + cUS_Songs + '_artist_title] ON [' + cUS_Songs + '] ([Artist], [Title]);');
+      ScoreDB.ExecSQL('CREATE INDEX IF NOT EXISTS [idx_' + cUS_Scores + '_song_difficulty] ON [' + cUS_Scores + '] ([SongID], [Difficulty]);');
+      ScoreDB.ExecSQL('CREATE INDEX IF NOT EXISTS [idx_' + cUS_Webs_Stats + '_web_song] ON [' + cUS_Webs_Stats + '] ([WebID], [SongID]);');
+    except
+      on E: Exception do
+        Log.LogError('Could not create database indexes: ' + E.Message, 'TDataBaseSystem.Init');
+    end;
   except
     on E: Exception do
     begin

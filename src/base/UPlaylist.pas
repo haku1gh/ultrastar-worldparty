@@ -110,6 +110,28 @@ begin
 end;
 
 //----------
+//MatchesPlaylistLine - true if Line = Artist + ' : ' + Title
+//(same result as the string comparison, but without creating a new string for every song)
+//----------
+function MatchesPlaylistLine(const Line, Artist, Title: UTF8String): boolean;
+var
+  LenA, LenT: integer;
+begin
+  Result := false;
+  LenA := Length(Artist);
+  LenT := Length(Title);
+  if Length(Line) <> LenA + 3 + LenT then
+    Exit;
+  if (Line[LenA + 1] <> ' ') or (Line[LenA + 2] <> ':') or (Line[LenA + 3] <> ' ') then
+    Exit;
+  if (LenA > 0) and (CompareByte(Line[1], Artist[1], LenA) <> 0) then
+    Exit;
+  if (LenT > 0) and (CompareByte(Line[LenA + 4], Title[1], LenT) <> 0) then
+    Exit;
+  Result := true;
+end;
+
+//----------
 //LoadPlayLists - Load list of Playlists from PlayList Folder
 //----------
 Procedure   TPlayListManager.LoadPlayLists;
@@ -195,7 +217,7 @@ begin
         SongID := -1;
         for I := low(CatSongs.Song) to high(CatSongs.Song) do
         begin
-          if CatSongs.Song[I].Artist + ' : ' + CatSongs.Song[I].Title = Line then
+          if MatchesPlaylistLine(Line, CatSongs.Song[I].Artist, CatSongs.Song[I].Title) then
           begin
             SongID := I;
             Break;

@@ -124,13 +124,16 @@ type
       ShowCategories: boolean;
       Sorting: integer;
       VisibleSongs: integer;
+      CategoryList: TList; //category entries created by Refresh (owned by this object)
       procedure SortSongs();
+      procedure FreeCategories();
     public
       Song: array of TSong; //songs categorized
       Selected: integer; //selected song index
       CatNumShow: integer; //selected category (-1 = all songs/all categories, -3 = playlist)
       CatCount: integer; //number of categories
       constructor Create();
+      destructor Destroy(); override;
       function FindGlobalIndex(VisibleIndex:integer): integer; //find global index of all songs from a index of visible songs subgroup
       function FindVisibleIndex(Index: integer): integer; //find the index of a song in the subset of all visible songs
       function GetVisibleSongs(): integer; //returns number of visible songs
@@ -473,6 +476,8 @@ begin
   RtlEventSetEvent(Self.Event);
   inherited; //waits for the thread
   RTLeventDestroy(Self.Event);
+  Self.FreeSongs(); //nobody uses the songs anymore (CatSongs is freed first)
+  Self.SongList.Free();
 end;
 
 { Search for all files and directories }
@@ -663,34 +668,67 @@ end;
  * Comparison functions for sorting
  *)
 
+{ Same result as UTF8CompareText, but without creating new strings for the usual
+  case (plain ASCII text). Only if a non-ASCII character is reached before the
+  first difference UTF8CompareText is used. }
+function FastCompareText(const S1, S2: UTF8String): integer;
+var
+  I, Len: integer;
+  C1, C2: byte;
+begin
+  Len := Length(S1);
+  if Length(S2) < Len then
+    Len := Length(S2);
+  for I := 1 to Len do
+  begin
+    C1 := Ord(S1[I]);
+    C2 := Ord(S2[I]);
+    if (C1 >= 128) or (C2 >= 128) then
+    begin
+      Result := UTF8CompareText(S1, S2);
+      Exit;
+    end;
+    if (C1 >= 65) and (C1 <= 90) then
+      Inc(C1, 32);
+    if (C2 >= 65) and (C2 <= 90) then
+      Inc(C2, 32);
+    if C1 <> C2 then
+    begin
+      Result := Integer(C1) - Integer(C2);
+      Exit;
+    end;
+  end;
+  Result := Length(S1) - Length(S2);
+end;
+
 function CompareByEdition(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).Edition, TSong(Song2).Edition);
+  Result := FastCompareText(TSong(Song1).Edition, TSong(Song2).Edition);
 end;
 
 function CompareByGenre(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).Genre, TSong(Song2).Genre);
+  Result := FastCompareText(TSong(Song1).Genre, TSong(Song2).Genre);
 end;
 
 function CompareByTitle(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).TitleNoAccent, TSong(Song2).TitleNoAccent);
+  Result := FastCompareText(TSong(Song1).TitleNoAccent, TSong(Song2).TitleNoAccent);
 end;
 
 function CompareByArtist(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).ArtistNoAccent, TSong(Song2).ArtistNoAccent);
+  Result := FastCompareText(TSong(Song1).ArtistNoAccent, TSong(Song2).ArtistNoAccent);
 end;
 
 function CompareByFolder(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).Folder, TSong(Song2).Folder);
+  Result := FastCompareText(TSong(Song1).Folder, TSong(Song2).Folder);
 end;
 
 function CompareByLanguage(Song1, Song2: Pointer): integer;
 begin
-  Result := UTF8CompareText(TSong(Song1).Language, TSong(Song2).Language);
+  Result := FastCompareText(TSong(Song1).Language, TSong(Song2).Language);
 end;
 
 function CompareByYear(Song1, Song2: Pointer): integer;
@@ -743,6 +781,24 @@ begin
   Self.ShowCategories := false;
   Self.Sorting := -1;
   Self.VisibleSongs := 0;
+  Self.CategoryList := TList.Create();
+end;
+
+destructor TCatSongs.Destroy();
+begin
+  Self.FreeCategories();
+  Self.CategoryList.Free();
+  inherited;
+end;
+
+{ The category entries are not part of Songs.SongList, so nobody else frees them }
+procedure TCatSongs.FreeCategories();
+var
+  I: integer;
+begin
+  for I := 0 to Self.CategoryList.Count - 1 do
+    TSong(Self.CategoryList[I]).Free();
+  Self.CategoryList.Clear();
 end;
 
 procedure TCatSongs.SortSongs();
@@ -866,7 +922,10 @@ begin
     Self.VisibleSongs := 0;
     Self.SortSongs();
     CurCategory := '';
+    Self.FreeCategories(); //free the category entries of the previous list
     SetLength(Self.Song, 0);
+    //worst case: every song starts a new category; the array is shrunk to the needed size afterwards
+    SetLength(Self.Song, 2 * Songs.SongList.Count);
     NewCategory := nil;
     for I := 0 to Songs.SongList.Count - 1 do
     begin
@@ -919,13 +978,13 @@ begin
             CurCategory := CategoryName;
             Inc(Self.CatCount);
             NewCategory := TSong.Create();
+            Self.CategoryList.Add(NewCategory);
             NewCategory.Artist := CategoryName;
             NewCategory.CatNumber := 0;
             NewCategory.Cover := UCatCovers.CatCovers.GetCover(TSortingType(Self.Sorting), CategoryName);
             NewCategory.Main := true;
             NewCategory.OrderNum := Self.CatCount;
             NewCategory.Visible := true;
-            SetLength(Self.Song, Self.VisibleSongs);
             Self.Song[Self.VisibleSongs - 1] := NewCategory;
             Inc(Self.VisibleSongs);
           end;
@@ -941,10 +1000,10 @@ begin
           NewSong.Visible := true;
         end;
         NewSong.Main := false;
-        SetLength(Self.Song, Self.VisibleSongs);
         Self.Song[Self.VisibleSongs - 1] := NewSong;
       end;
     end;
+    SetLength(Self.Song, Self.VisibleSongs);
     UPlaylist.PlayListMan.LoadPlayLists();
   end;
 end;
