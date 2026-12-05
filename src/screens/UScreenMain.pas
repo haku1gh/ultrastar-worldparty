@@ -49,7 +49,7 @@ type
       function ParseInput(PressedKey: Cardinal; CharCode: UCS4Char; PressedDown: boolean): boolean; override;
       function Draw: boolean; override;
       procedure OnShow; override;
-      procedure ReloadSongs(ScreenReturn: boolean = true);
+      procedure ReloadSongs(ScreenReturn: boolean = true; FullParse: boolean = true);
       procedure SetInteraction(Num: integer); override;
       procedure SetAnimationProgress(Progress: real); override;
     private
@@ -88,9 +88,14 @@ begin
   if (PressedDown) then
   begin
     //reload songs: search the song directories again and update the song database
-    if (CharCode = Ord('r')) or (CharCode = Ord('R')) then
+    if CharCode = Ord('r') then //only new and changed txt files are parsed
     begin
-      Self.ReloadSongs(false);
+      Self.ReloadSongs(false, false);
+      Exit;
+    end;
+    if CharCode = Ord('R') then //all txt files are parsed (like F5)
+    begin
+      Self.ReloadSongs(false, true);
       Exit;
     end;
 
@@ -218,7 +223,10 @@ begin
     //also needed after a reload (F5 / R): OnShow is not called then
     Self.Text[Self.TextProgressSongs].Visible := true;
     Self.Text[Self.TextDescriptionLong].Visible := false;
-    Self.Text[Self.TextProgressSongs].Text := ProgressSong.Folder+': '+IntToStr(ProgressSong.Total)+'\n\n'+ProgressSong.FolderProcessed;
+    if ProgressSong.Total > 0 then
+      Self.Text[Self.TextProgressSongs].Text := ProgressSong.Folder+': '+IntToStr(ProgressSong.Total)+'\n\n'+ProgressSong.FolderProcessed
+    else //no counter yet
+      Self.Text[Self.TextProgressSongs].Text := ProgressSong.Folder+'\n\n'+ProgressSong.FolderProcessed;
   end
   else if not Self.Text[Self.TextDescriptionLong].Visible then //after finish song loading, return to normal mode and close popup
   begin
@@ -277,7 +285,7 @@ begin
     Result := true;
 end;
 
-procedure TScreenMain.ReloadSongs(ScreenReturn: boolean = true);
+procedure TScreenMain.ReloadSongs(ScreenReturn: boolean = true; FullParse: boolean = true);
 begin
   if USongs.Songs.GetLoadProgress().Finished then
   begin
@@ -285,7 +293,8 @@ begin
     FreeAndNil(USongs.CatSongs);
     FreeAndNil(USongs.Songs);
     USongs.CatSongs := TCatSongs.Create();
-    USongs.Songs := TSongs.Create(true); //true = search the directories, do not use the song database
+    //true = search the directories, do not use the song database; FullParse = parse all txt files, otherwise only new and changed ones
+    USongs.Songs := TSongs.Create(true, FullParse);
     Self.ReturnToSongScreenAfterLoadSongs := ScreenReturn;
   end
   else

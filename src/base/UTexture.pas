@@ -105,6 +105,8 @@ type
 
       function LoadTexture(const Identifier: UTF8String; Typ: TTextureType = TEXTURE_TYPE_PLAIN; Col: LongWord = 0): TTexture; overload;
       function LoadTexture(const Identifier: IPath; Typ: TTextureType = TEXTURE_TYPE_PLAIN; Col: LongWord = 0): TTexture; overload;
+      function LoadTextureFromMemory(Data: Pointer; DataSize: integer; const Identifier: IPath; Typ: TTextureType = TEXTURE_TYPE_PLAIN; Col: LongWord = 0): TTexture;
+      function CreateTextureFromSurface(TexSurface: PSDL_Surface; const Identifier: IPath; Typ: TTextureType = TEXTURE_TYPE_PLAIN; Col: LongWord = 0): TTexture;
       procedure UnLoadTexture(var Texture: TTexture);
       function CreateTexture(Data: PChar; const Name: IPath; Width, Height: word; BitsPerPixel: byte): TTexture;
       constructor Create;
@@ -153,9 +155,6 @@ end;
 function TTextureUnit.LoadTexture(const Identifier: IPath; Typ: TTextureType; Col: LongWord): TTexture;
 var
   TexSurface: PSDL_Surface;
-  newWidth, newHeight: integer;
-  oldWidth, oldHeight: integer;
-  ActTex: GLuint;
 begin
   // zero texture data
   Result := Default(TTexture);
@@ -171,6 +170,40 @@ begin
     Log.LogError('Could not load texture: "' + Identifier.ToNative() +'" with type "'+ TextureTypeToStr(Typ) +'"', 'TTextureUnit.LoadTexture');
     Exit;
   end;
+
+  Result := Self.CreateTextureFromSurface(TexSurface, Identifier, Typ, Col);
+end;
+
+{ Creates a texture from an image which is stored in memory (e.g. a JPEG read from a database).
+  Identifier is only used as the name of the texture. }
+function TTextureUnit.LoadTextureFromMemory(Data: Pointer; DataSize: integer; const Identifier: IPath; Typ: TTextureType; Col: LongWord): TTexture;
+var
+  TexSurface: PSDL_Surface;
+begin
+  Result := Default(TTexture);
+
+  if (Data = nil) or (DataSize <= 0) then
+    Exit;
+
+  TexSurface := IMG_Load_RW(SDL_RWFromConstMem(Data, DataSize), 1); //1 = the RWops is freed by SDL_image
+  if not Assigned(TexSurface) then
+  begin
+    Log.LogError('Could not decode image from memory: ' + SDL_GetError(), 'TTextureUnit.LoadTextureFromMemory');
+    Exit;
+  end;
+
+  Result := Self.CreateTextureFromSurface(TexSurface, Identifier, Typ, Col);
+end;
+
+{ Creates the OpenGL texture from a surface. The surface is freed. }
+function TTextureUnit.CreateTextureFromSurface(TexSurface: PSDL_Surface; const Identifier: IPath; Typ: TTextureType; Col: LongWord): TTexture;
+var
+  newWidth, newHeight: integer;
+  oldWidth, oldHeight: integer;
+  ActTex: GLuint;
+begin
+  // zero texture data
+  Result := Default(TTexture);
 
   // convert pixel format as needed
   AdjustPixelFormat(TexSurface, Typ);

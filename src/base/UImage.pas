@@ -31,6 +31,7 @@ interface
 {$I switches.inc}
 
 uses
+  Classes,
   sdl2,
   UPath;
 
@@ -55,6 +56,8 @@ function WriteBMPImage(const FileName: IPath; Surface: PSDL_Surface): boolean;
 {$ENDIF}
 {$IFDEF HaveJPG}
 function WriteJPGImage(const FileName: IPath; Surface: PSDL_Surface; Quality: integer): boolean;
+// like WriteJPGImage, but the JPEG is written to a stream (no file needed). The image is written bottom-up like in WriteJPGImage.
+function WriteJPGImageToStream(Stream: TStream; Surface: PSDL_Surface; Quality: integer): boolean;
 {$ENDIF}
 
 (*******************************************************
@@ -76,7 +79,6 @@ implementation
 
 uses
   SysUtils,
-  Classes,
   Math,
   {$IFDEF MSWINDOWS}
   Windows,
@@ -352,6 +354,124 @@ end;
  *****************************)
 
 {$IFDEF HaveJPG}
+
+{$IFNDEF Delphi}
+const
+  JPEG_STREAM_BUFFER_SIZE = 16384;
+
+type
+  { destination manager of the JPEG library which writes to a stream (like jdatadst.pas does for files) }
+  TJPEGStreamDest = record
+    pub: jpeg_destination_mgr; //must be the first field
+    Stream: TStream;
+    Buffer: array[0..JPEG_STREAM_BUFFER_SIZE - 1] of byte;
+  end;
+  PJPEGStreamDest = ^TJPEGStreamDest;
+
+procedure JPEGStreamInitDestination(cinfo: j_compress_ptr);
+var
+  Dest: PJPEGStreamDest;
+begin
+  Dest := PJPEGStreamDest(cinfo^.dest);
+  Dest^.pub.next_output_byte := Pointer(@Dest^.Buffer[0]);
+  Dest^.pub.free_in_buffer := JPEG_STREAM_BUFFER_SIZE;
+end;
+
+function JPEGStreamEmptyOutputBuffer(cinfo: j_compress_ptr): boolean;
+var
+  Dest: PJPEGStreamDest;
+begin
+  Dest := PJPEGStreamDest(cinfo^.dest);
+  Dest^.Stream.WriteBuffer(Dest^.Buffer[0], JPEG_STREAM_BUFFER_SIZE);
+  Dest^.pub.next_output_byte := Pointer(@Dest^.Buffer[0]);
+  Dest^.pub.free_in_buffer := JPEG_STREAM_BUFFER_SIZE;
+  Result := true;
+end;
+
+procedure JPEGStreamTermDestination(cinfo: j_compress_ptr);
+var
+  Dest: PJPEGStreamDest;
+  Count: integer;
+begin
+  Dest := PJPEGStreamDest(cinfo^.dest);
+  Count := JPEG_STREAM_BUFFER_SIZE - Integer(Dest^.pub.free_in_buffer);
+  if Count > 0 then
+    Dest^.Stream.WriteBuffer(Dest^.Buffer[0], Count);
+end;
+{$ENDIF}
+
+function WriteJPGImageToStream(Stream: TStream; Surface: PSDL_Surface; Quality: integer): boolean;
+{$IFDEF Delphi}
+begin
+  Result := false; // not implemented for Delphi
+end;
+{$ELSE}
+var
+  cinfo:     jpeg_compress_struct;
+  jerr :     jpeg_error_mgr;
+  Dest:      TJPEGStreamDest;
+  rowPtr:    array[0..0] of JSAMPROW;
+  converted: boolean;
+begin
+  Result := false;
+
+  // only 24bit (RGB) data is supported, so convert to it
+  if (IsRGBSurface(Surface.format)) then
+    converted := false
+  else
+  begin
+    Surface := SDL_ConvertSurfaceFormat(Surface, SDL_PIXELFORMAT_RGB24, SDL_SWSURFACE);
+    converted := true;
+  end;
+
+  cinfo.err := jpeg_std_error(jerr);
+  jpeg_create_compress(@cinfo);
+  try
+    // specify data destination
+    Dest.Stream := Stream;
+    Dest.pub.init_destination := JPEGStreamInitDestination;
+    Dest.pub.empty_output_buffer := JPEGStreamEmptyOutputBuffer;
+    Dest.pub.term_destination := JPEGStreamTermDestination;
+    cinfo.dest := @Dest.pub;
+
+    // set parameters for compression
+    cinfo.image_width := Surface.w;
+    cinfo.image_height := Surface.h;
+    cinfo.in_color_space := JCS_RGB;
+    cinfo.input_components := 3;
+    cinfo.data_precision := 8;
+
+    // set default compression parameters
+    jpeg_set_defaults(@cinfo);
+    jpeg_set_quality(@cinfo, quality, true);
+
+    // start compressor
+    jpeg_start_compress(@cinfo, true);
+
+    if (SDL_MUSTLOCK(Surface)) then
+      SDL_LockSurface(Surface);
+
+    while (cinfo.next_scanline < cinfo.image_height) do
+    begin
+      // same row order as in WriteJPGImage (bottom-up)
+      rowPtr[0] := JSAMPROW(@PChar(Surface.pixels)[(Surface.h-cinfo.next_scanline-1) * Surface.pitch]);
+      jpeg_write_scanlines(@cinfo, JSAMPARRAY(@rowPtr), 1);
+    end;
+
+    if (SDL_MUSTLOCK(Surface)) then
+      SDL_UnlockSurface(Surface);
+
+    // finish compression (writes the rest of the buffer to the stream)
+    jpeg_finish_compress(@cinfo);
+    Result := true;
+  finally
+    // release JPEG compression object
+    jpeg_destroy_compress(@cinfo);
+    if (converted) then
+      SDL_FreeSurface(Surface);
+  end;
+end;
+{$ENDIF}
 
 function WriteJPGImage(const FileName: IPath; Surface: PSDL_Surface; Quality: integer): boolean;
 var

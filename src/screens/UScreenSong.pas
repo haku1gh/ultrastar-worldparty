@@ -1864,7 +1864,7 @@ procedure TScreenSong.LoadCover(const I: integer);
 begin
   if Self.Button[I].Texture.TexNum = 0 then
   begin
-    Self.Button[I].Texture := UTexture.Texture.LoadTexture(USongs.CatSongs.Song[I].Path.Append(USongs.CatSongs.Song[I].Cover));
+    Self.Button[I].Texture := USongs.Songs.LoadCoverTexture(USongs.CatSongs.Song[I]);
     if Self.Button[I].Texture.TexNum = 0 then
       Self.Button[I].Texture := Self.DefaultCover;
   end;
