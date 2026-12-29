@@ -14,17 +14,17 @@ come with this new version. Check it out!
 
 The Haku edition focuses on updating the audio/video decoders and renderers to
 support newer codecs, have better support with codecs and to improve
-performance. This will be especially visible on older HW where the original
+performance. This will be especially visible on old HW where the original
 21.02 release could have like 4-8 FPS on the AV1 video codec, while the new
 26.11 release achieves average framerates of around 50 FPS or more.
 The Haku edition is only tested on Windows. It should also build for Linux, but
 is untested here.
 
 Initial loading time of the game can be quite long (Up to 15-20min per 10000
-songs). This is only for the first start of the game. Once all songs are loaded
-once, future starts of the karaoke game are much faster. This load time is due
-to creating a cover database for all songs. The positive effect is that the
-song's screen is not anymore lagging when too many songs (>10000) are in the
+songson old HW). This is only for the first start of the game. Once all songs
+are loaded, future starts of the karaoke game are much faster. This load time
+is due to creating a cover database for all songs. The positive effect is that
+the song's screen is not anymore lagging when too many songs (>10000) are in the
 song libaray.
 
 **Official Website:  https://ultrastar-es.org**
