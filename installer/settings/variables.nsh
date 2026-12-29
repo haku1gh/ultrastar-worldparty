@@ -4,8 +4,8 @@
 
 ; Product Information:
 
-!define VersionStr "26.11"
-!define FullVersion "26.11"
+!define VersionStr "26.12"
+!define FullVersion "26.12"
 
 !define installername " Installer"
 !define installerexe "WorldParty ${VersionStr} installer"

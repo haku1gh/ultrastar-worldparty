@@ -125,7 +125,7 @@ const
    * Current version of UltraStar WorldParty
    *)
    USWP_VERSION_MAJOR   = 26;
-   USWP_VERSION_MINOR   = 11;
+   USWP_VERSION_MINOR   = 12;
    USWP_VERSION_RELEASE = '';
    USWP_VERSION_STATE   = 'Haku Edition';
    USWP_STRING = 'UltraStar WorldParty';
